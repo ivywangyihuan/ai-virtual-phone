@@ -179,6 +179,7 @@ test("proxy keeps Gateway credentials server-side", async () => {
   assert.match(source, /process\.env\.LEO_GATEWAY_ACCESS_SECRET/);
   assert.doesNotMatch(source, /NEXT_PUBLIC_LEO_GATEWAY_ACCESS_SECRET/);
   assert.match(source, /gatewayOrigin}\/v1\//);
+  assert.match(source, /headers\.set\("origin", gatewayOrigin\)/);
   assert.doesNotMatch(source, /!body\.trim\(\)/);
   assert.match(source, /set-cookie/);
 });

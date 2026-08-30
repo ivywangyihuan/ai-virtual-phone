@@ -17,6 +17,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
         const value = request.headers.get(name);
         if (value) headers.set(name, value);
     }
+    headers.set("origin", gatewayOrigin);
 
     let body: BodyInit | undefined;
     if (request.method !== "GET" && request.method !== "HEAD") {

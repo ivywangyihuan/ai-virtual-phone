@@ -22,9 +22,11 @@ Set these variables on the Netlify site, without a `NEXT_PUBLIC_` prefix:
   `/v1/gateway/session` request without exposing it to the browser.
 
 `app/v1/[...path]/route.ts` forwards the existing Gateway request paths under
-the backend's `/v1` prefix, browser `Origin`, and the HttpOnly session cookie.
-It forwards `Set-Cookie` back to the same-origin browser response. No CORS
-relaxation or backend authentication change is made.
+the backend's `/v1` prefix and the HttpOnly session cookie. The proxy presents
+the configured Gateway origin to the backend's existing exact-origin check;
+the browser origin remains same-origin with Netlify. It forwards `Set-Cookie`
+back to the same-origin browser response. No CORS relaxation or backend
+authentication change is made.
 
 ## Native auxiliary AI / CLIProxyAPI
 
