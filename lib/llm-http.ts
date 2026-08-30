@@ -15,6 +15,16 @@ export function fetchLlmPayload(
     options: FetchLlmPayloadOptions = {},
 ): Promise<Response> {
     const bodyText = JSON.stringify(payload.body);
+    if (payload.url.startsWith("/api/cliproxy/v1/")) {
+        // CLIProxyAPI credentials are injected by the server route. Only the
+        // already-built inference payload crosses the browser boundary.
+        return fetch(payload.url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...(payload.body.stream ? { Accept: "text/event-stream" } : {}) },
+            body: bodyText,
+            signal: options.signal,
+        });
+    }
     if (payload.serverProxy) {
         return fetch("/api/llm-proxy", {
             method: "POST",

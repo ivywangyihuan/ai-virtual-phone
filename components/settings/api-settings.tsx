@@ -9,7 +9,7 @@ import { generateEmbedding, isEmbeddingModelName } from "@/lib/memory-embedding"
 import { ConfirmDialog } from "@/components/ui/modal";
 import { Toggle, Input } from "@/components/ui/form";
 import { Alert } from "@/components/ui/feedback";
-import { determineBaseUrl, simpleLLMCall } from "@/lib/api-helpers";
+import { determineBaseUrl, isCliProxyApiConfig, simpleLLMCall } from "@/lib/api-helpers";
 
 const DEFAULT_CONFIGS: ApiConfig[] = [
     {
@@ -117,7 +117,7 @@ export function ApiSettings() {
         try {
             const baseUrl = determineBaseUrl(config);
             if (!baseUrl) throw new Error("缺少 Base URL");
-            if (!config.apiKey) throw new Error("缺少 API Key");
+            if (!config.apiKey && !isCliProxyApiConfig(config)) throw new Error("缺少 API Key");
 
             // Gemini 原生协议（/v1beta）：URL 用 ?key= 鉴权，响应是 { models: [{ name }] }
             // OpenAI 兼容（/v1）：Authorization: Bearer + 响应是 { data: [{ id }] }
@@ -132,7 +132,7 @@ export function ApiSettings() {
                 ? `${modelsUrl}?key=${encodeURIComponent(config.apiKey)}`
                 : modelsUrl;
             const headers: Record<string, string> = { "Content-Type": "application/json" };
-            if (!isGoogleNative) headers["Authorization"] = `Bearer ${config.apiKey}`;
+            if (!isGoogleNative && !isCliProxyApiConfig(config)) headers["Authorization"] = `Bearer ${config.apiKey}`;
 
             const response = await fetch(url, { method: "GET", headers });
 
@@ -309,7 +309,12 @@ export function ApiSettings() {
                                             <label className="menu-desc ml-1">服务商 (Provider)</label>
                                             <select
                                                 value={config.provider}
-                                                onChange={(e) => updateConfig(config.id, { provider: e.target.value })}
+                                                onChange={(e) => {
+                                                    const provider = e.target.value;
+                                                    updateConfig(config.id, provider === "CLIProxyAPI"
+                                                        ? { provider, baseUrl: "", apiKey: "", defaultModel: "" }
+                                                        : { provider });
+                                                }}
                                                 className="ui-select"
                                             >
                                                 <option value="OpenAI">OpenAI</option>
@@ -322,6 +327,7 @@ export function ApiSettings() {
                                                 <option value="Zhipu">Zhipu (GLM)</option>
                                                 <option value="SiliconFlow">SiliconFlow</option>
                                                 <option value="TogetherAI">Together AI</option>
+                                                <option value="CLIProxyAPI">CLIProxyAPI（服务端）</option>
                                                 <option value="Custom">自定义 (Custom)</option>
                                             </select>
                                         </div>
@@ -329,7 +335,7 @@ export function ApiSettings() {
                                         {/* Custom 必填 Base URL；其他 provider 可选填中转站地址 */}
                                         <div className="flex flex-col gap-1">
                                             <label className="menu-desc ml-1">
-                                                Base URL {config.provider === "Custom" ? "（必填）" : "（可选，留空用官方端点）"}
+                                                Base URL {config.provider === "Custom" ? "（必填）" : config.provider === "CLIProxyAPI" ? "（由服务端环境变量提供）" : "（可选，留空用官方端点）"}
                                                 {config.provider === "Google" && (
                                                     <span style={{ color: "#888", marginLeft: 6, fontSize: "0.85em" }}>
                                                         中转站填 https://xxx/v1beta 走原生协议
@@ -340,6 +346,7 @@ export function ApiSettings() {
                                                 type="url"
                                                 value={config.baseUrl || ""}
                                                 onChange={(e) => updateConfig(config.id, { baseUrl: e.target.value })}
+                                                disabled={config.provider === "CLIProxyAPI"}
                                                 placeholder={
                                                     config.provider === "Custom"
                                                         ? "https://api.example.com/v1"
@@ -356,8 +363,10 @@ export function ApiSettings() {
                                                 type="password"
                                                 value={config.apiKey}
                                                 onChange={(e) => updateConfig(config.id, { apiKey: e.target.value })}
-                                                placeholder="sk-..."
+                                                disabled={config.provider === "CLIProxyAPI"}
+                                                placeholder={config.provider === "CLIProxyAPI" ? "由服务端 CLIPROXY_API_KEY 提供" : "sk-..."}
                                             />
+                                            {config.provider === "CLIProxyAPI" && <span className="menu-desc">浏览器不会接触 CLIProxyAPI 密钥；请在 Netlify 服务端配置 CLIPROXY_BASE_URL / CLIPROXY_API_KEY。</span>}
                                         </div>
 
                                         <div className="flex flex-col gap-1">
@@ -379,7 +388,8 @@ export function ApiSettings() {
                                                         type="text"
                                                         value={config.defaultModel}
                                                         onChange={(e) => updateConfig(config.id, { defaultModel: e.target.value })}
-                                                        placeholder="gpt-4o, claude-3-opus..."
+                                                        disabled={config.provider === "CLIProxyAPI"}
+                                                        placeholder={config.provider === "CLIProxyAPI" ? "请先从服务端拉取模型列表" : "gpt-4o, claude-3-opus..."}
                                                         className="ui-input flex-1"
                                                     />
                                                 )}
