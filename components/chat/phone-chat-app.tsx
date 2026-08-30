@@ -17,7 +17,6 @@ import { formatXiaohongshuShareForPrompt, type ChatSharePayload } from "@/lib/ch
 import { CHAT_OPEN_SESSION_EVENT, CHAT_OPEN_ADD_CONTACT_EVENT } from "@/lib/chat-notification-events";
 import { CHAT_SESSIONS_MERGED_EVENT, type ChatSessionsMergedDetail } from "@/lib/chat-session-merge";
 import { getMascotSettingsSnapshot } from "@/lib/mascot-settings";
-import { isLeoContactId, getLeoCharacter } from "@/lib/leo-contact";
 
 type TabKey = "messages" | "contacts" | "feeds" | "me";
 
@@ -143,7 +142,7 @@ export const PhoneChatApp = memo(function PhoneChatApp({ onClose, initialSession
             });
             // Push session info to mascot context so 小卷 can access sessionId
             const chars = loadCharacters();
-            const char = isLeoContactId(activeSession.contactId) ? getLeoCharacter() : chars.find(c => c.id === activeSession.contactId);
+            const char = chars.find(c => c.id === activeSession.contactId);
             notifyMascotPageContext({
                 page: "chat",
                 mode: "chatting",

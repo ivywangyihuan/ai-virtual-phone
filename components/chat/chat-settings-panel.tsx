@@ -191,9 +191,6 @@ type ChatSettingsPanelProps = {
     onToolHistoryCleared?: () => void;
     onOfflineHistoryCleared?: () => void;
     offlineHistoryBusy?: boolean;
-    officialChatEnabled?: boolean;
-    officialChatBusy?: boolean;
-    onOfficialChatEnabledChange?: (enabled: boolean) => void;
 };
 
 const chatInfoIconStyle = (color: string): CSSProperties => ({
@@ -295,9 +292,6 @@ export function ChatSettingsPanel({
     onToolHistoryCleared,
     onOfflineHistoryCleared,
     offlineHistoryBusy = false,
-    officialChatEnabled = false,
-    officialChatBusy = false,
-    onOfficialChatEnabledChange,
 }: ChatSettingsPanelProps) {
     const [backgroundImage, setBackgroundImage] = useState<string>(session.backgroundImage || "");
     const [alias, setAlias] = useState<string>(session.alias || "");
@@ -992,26 +986,6 @@ export function ChatSettingsPanel({
 
                 {/* Toggles */}
                 <div className="menu-group">
-                    {onOfficialChatEnabledChange && (
-                        <div className="menu-item">
-                            <ChatInfoIcon icon={MessageSquare} color={CONTENT_APP_ACCENTS.chat} />
-                            <div className="menu-label-group">
-                                <span className="menu-label">使用 Official ChatGPT 连接</span>
-                                <span className="menu-desc">
-                                    {officialChatBusy
-                                        ? "当前消息处理中，完成后才能切换"
-                                        : "开启后由已连接的 ChatGPT Listener 回复；关闭后使用本机现有 API 设置"}
-                                </span>
-                            </div>
-                            <div className="menu-right">
-                                <Toggle
-                                    checked={officialChatEnabled}
-                                    disabled={officialChatBusy}
-                                    onChange={onOfficialChatEnabledChange}
-                                />
-                            </div>
-                        </div>
-                    )}
                     <div className="menu-item">
                         <ChatInfoIcon icon={Pin} color={BINDING_ACCENTS.preset} />
                         <div className="menu-label-group"><span className="menu-label">置顶聊天</span></div>

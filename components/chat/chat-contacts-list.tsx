@@ -20,7 +20,6 @@ import { pinyin } from "pinyin-pro";
 import { kvSet } from "@/lib/kv-db";
 import { scrollElementWithinContainer } from "@/lib/dom-scroll";
 import { ChatFallbackAvatar } from "./chat-fallback-avatar";
-import { LEO_CONTACT_ID, getLeoCharacter } from "@/lib/leo-contact";
 import {
     DEFAULT_MASCOT_AVATAR,
     getMascotSettingsSnapshot,
@@ -103,14 +102,9 @@ export function ChatContactsList({ onCloseApp, onSelectSession, onSelectMascot, 
 
     const refresh = useCallback(() => {
         const rawContacts = loadChatContacts();
-        const leoContact: ChatContact = {
-            id: "contact_leo_gateway",
-            characterId: LEO_CONTACT_ID,
-            addedAt: "1970-01-01T00:00:00.000Z",
-        };
-        const enriched = [leoContact, ...rawContacts].map(c => ({
+        const enriched = rawContacts.map(c => ({
             ...c,
-            char: c.characterId === LEO_CONTACT_ID ? getLeoCharacter() : chars.find(ch => ch.id === c.characterId)
+            char: chars.find(ch => ch.id === c.characterId)
         })).filter(c => c.char);
         enriched.sort((a, b) => (a.char?.name || "").localeCompare(b.char?.name || ""));
         setContacts(enriched);
