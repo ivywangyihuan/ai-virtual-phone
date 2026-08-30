@@ -287,6 +287,11 @@ test("CLIProxy native provider is same-origin, allowlisted, and server-secret on
   const settings = await readFile(new URL("../components/settings/api-settings.tsx", import.meta.url), "utf8");
   assert.match(route, /CLIPROXY_BASE_URL/);
   assert.match(route, /CLIPROXY_API_KEY/);
+  assert.match(route, /url\.protocol !== "https:"/);
+  assert.match(route, /!apiKey/);
+  assert.match(route, /AbortController/);
+  assert.match(route, /CLIProxyAPI upstream request failed/);
+  assert.doesNotMatch(route, /return new Response\(upstream\.body[\s\S]*upstream\.ok/);
   assert.match(route, /chat\/completions/);
   assert.match(route, /responses/);
   assert.match(route, /models/);
