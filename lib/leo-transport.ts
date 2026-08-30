@@ -233,7 +233,9 @@ export class LeoTransport {
     private readonly uuid: () => string;
 
     constructor(options: LeoTransportOptions = {}) {
-        this.fetchImpl = options.fetchImpl ?? fetch;
+        // Keep the browser's required Window receiver when the transport
+        // invokes fetch through its stored implementation.
+        this.fetchImpl = options.fetchImpl ?? fetch.bind(globalThis);
         this.storage = options.storage === undefined ? browserSessionStorage() : options.storage;
         this.basePath = (options.basePath ?? "/v1").replace(/\/$/, "");
         this.pollIntervalMs = options.pollIntervalMs ?? 500;

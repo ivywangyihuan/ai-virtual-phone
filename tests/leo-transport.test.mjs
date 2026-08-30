@@ -82,6 +82,23 @@ test("session creation uses the verified Gateway contract and credentials", asyn
   assert.deepEqual(JSON.parse(calls[0][1].body), { access_secret: "test-secret" });
 });
 
+test("LeoTransport binds the default fetch receiver", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async function (input, init) {
+    assert.equal(this, globalThis);
+    calls.push([String(input), init?.method]);
+    return jsonResponse({ messages: [], next_before_sequence_no: null });
+  };
+  try {
+    const transport = new LeoTransport({ storage: new MemoryStorage() });
+    await transport.loadCanonicalHistory();
+    assert.deepEqual(calls, [["/v1/conversation/history?limit=100", undefined]]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("history hydration paginates and remains canonical rather than local-cache driven", async () => {
   let page = 0;
   const transport = new LeoTransport({
