@@ -61,6 +61,8 @@ export type ChatSession = {
     streamOnline?: boolean;
     /** 流式生成（线下）：开启后该会话的线下 AI 回复边生成边显示（默认关，保持原整段请求行为） */
     streamOffline?: boolean;
+    /** Leo 会话是否通过 Official ChatGPT Gateway 处理文本消息；缺省使用本机 API。 */
+    officialChatEnabled?: boolean;
     // Group chat fields
     isGroup?: boolean;
     groupName?: string;

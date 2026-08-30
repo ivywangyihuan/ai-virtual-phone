@@ -262,10 +262,12 @@ test("retry preserves the intended client_message_id and the Leo handler has an 
   assert.match(handler, /status: "failed"/);
 });
 
-test("Leo room has an explicit native-AI bypass and no fake assistant path", async () => {
+test("Leo room defaults to native API and opts into Gateway explicitly", async () => {
   const source = await readFile(new URL("../components/chat/chat-room.tsx", import.meta.url), "utf8");
-  assert.match(source, /if \(isLeoSession\) return handleLeoSendText\(trimmed\)/);
-  assert.match(source, /if \(isLeoSession\) return;[\s\S]{0,120}if \(isGeneratingRef\.current\)/);
+  assert.match(source, /session\.officialChatEnabled === true/);
+  assert.match(source, /const useOfficialChat = isLeoSession && officialChatEnabled/);
+  assert.match(source, /if \(useOfficialChat\) return handleLeoSendText\(trimmed\)/);
+  assert.match(source, /if \(useOfficialChat\) return;[\s\S]{0,120}if \(isGeneratingRef\.current\)/);
   assert.match(source, /loadCanonicalHistory/);
   assert.doesNotMatch(source, /handleLeoSendText[\s\S]{0,2500}generateChatCompletion/);
 });
@@ -300,12 +302,12 @@ test("CLIProxy native provider is same-origin, allowlisted, and server-secret on
   assert.match(settings, /provider === "CLIProxyAPI".*defaultModel: ""/s);
 });
 
-test("Leo guards every native/offline/rich generation entry point", async () => {
+test("Official ChatGPT mode guards native/offline/rich generation entry points", async () => {
   const source = await readFile(new URL("../components/chat/chat-room.tsx", import.meta.url), "utf8");
   for (const functionName of ["sendRichMessage", "sendSystemInstruction", "toggleOfflineMode", "handleOfflineSend", "handleOfflineEditSave", "handleOfflineRetryFrom"]) {
     const start = source.indexOf(`const ${functionName}`);
     assert.ok(start >= 0, `${functionName} must remain discoverable`);
     const body = source.slice(start, start + 700);
-    assert.match(body, /isLeoSession/);
+    assert.match(body, /useOfficialChat/);
   }
 });

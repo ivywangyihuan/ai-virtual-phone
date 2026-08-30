@@ -1081,6 +1081,12 @@ const OfflineTextInputBar = memo(forwardRef<OfflineTextInputHandle, {
 
 export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
     const isLeoSession = isLeoContactId(session.contactId);
+    // The normal mode stays on the existing API engine. Official ChatGPT is an
+    // explicit per-session opt-in, so opening the app never silently uses it.
+    const [officialChatEnabled, setOfficialChatEnabled] = useState(
+        () => session.officialChatEnabled === true,
+    );
+    const useOfficialChat = isLeoSession && officialChatEnabled;
     const leoTransport = useMemo(() => new LeoTransport(), [session.id]);
     const [liveCSS, setLiveCSS] = useState(session.customCSS || "");
     const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -1387,9 +1393,9 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
     }, [selectStoredMessageWindow]);
 
     const syncMessagesFromStorage = useCallback(() => {
-        if (isLeoSession) return;
+        if (useOfficialChat) return;
         applyStoredMessageWindow(loadChatMessages(session.id));
-    }, [applyStoredMessageWindow, isLeoSession, session.id]);
+    }, [applyStoredMessageWindow, session.id, useOfficialChat]);
 
     const applyLeoHistory = useCallback((events: Parameters<typeof mapCanonicalEvents>[0], pending: LeoPendingRequest | null) => {
         const canonical = mapCanonicalEvents(events).map((message, index) => ({
@@ -1408,7 +1414,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
     }, [applyStoredMessageWindow, session.id]);
 
     const recoverLeo = useCallback(async (signal?: AbortSignal) => {
-        if (!isLeoSession) return;
+        if (!useOfficialChat) return;
         const pending = leoTransport.readPendingRequest();
         // Fence submits immediately while a persisted request is being reconciled;
         // waiting for the first history fetch would allow a duplicate POST.
@@ -1456,10 +1462,10 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
             isGeneratingRef.current = false;
             setIsGenerating(false);
         }
-    }, [applyLeoHistory, isLeoSession, leoTransport]);
+    }, [applyLeoHistory, leoTransport, useOfficialChat]);
 
     useEffect(() => {
-        if (!isLeoSession) return;
+        if (!useOfficialChat) return;
         const controller = new AbortController();
         void recoverLeo(controller.signal);
         const resume = () => {
@@ -1472,7 +1478,24 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
             document.removeEventListener("visibilitychange", resume);
             window.removeEventListener("focus", resume);
         };
-    }, [isLeoSession, recoverLeo]);
+    }, [recoverLeo, useOfficialChat]);
+
+    const handleOfficialChatEnabledChange = useCallback((enabled: boolean) => {
+        if (!isLeoSession || isGeneratingRef.current) return;
+        const sessions = loadChatSessions();
+        const index = sessions.findIndex(item => item.id === session.id);
+        if (index >= 0) {
+            sessions[index] = { ...sessions[index], officialChatEnabled: enabled };
+            saveChatSessions(sessions);
+        }
+        Object.assign(session, { officialChatEnabled: enabled });
+        setOfficialChatEnabled(enabled);
+        setLeoError(null);
+        setLeoAuthRequired(false);
+        if (!enabled) {
+            applyStoredMessageWindow(loadChatMessages(session.id));
+        }
+    }, [applyStoredMessageWindow, isLeoSession, session]);
 
     const authenticateLeo = async () => {
         const secret = leoAuthSecret;
@@ -3313,9 +3336,9 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
         errorPrefix = "发送失败",
         onDecline,
     }: ManagedGenerationOptions) => {
-        // Leo identity/conversation authority is Gateway-owned. Native chat-engine
-        // generation remains available to every non-Leo contact and feature.
-        if (isLeoSession) return;
+        // Native chat-engine generation remains the default. The Gateway owns this
+        // session only while the explicit Official ChatGPT switch is enabled.
+        if (useOfficialChat) return;
         if (isGeneratingRef.current) {
             if (activeGenerationRuns.has(session.id)) return;
             // 上一轮被外部取消/顶替后收尾提前返回过，标记已是陈旧状态：复位后继续本次请求
@@ -3527,8 +3550,8 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
     };
 
     const sendRichMessage = (mediaType: ChatMessage["mediaType"], mediaData: ChatMessage["mediaData"], content: string = "", mediaUrl?: string): boolean => {
-        if (isLeoSession) {
-            showChatToast("Leo 当前仅支持 Gateway 文本对话");
+        if (useOfficialChat) {
+            showChatToast("Official ChatGPT 连接当前仅支持文本对话");
             return false;
         }
         if (!ensureGroupSpeakPermission()) return false;
@@ -3570,8 +3593,8 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
     };
 
     const sendSystemInstruction = (content: string): boolean => {
-        if (isLeoSession) {
-            showChatToast("Leo 当前仅支持 Gateway 文本对话");
+        if (useOfficialChat) {
+            showChatToast("Official ChatGPT 连接当前仅支持文本对话");
             return false;
         }
         if (isGenerating) {
@@ -3671,7 +3694,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
     };
 
     const triggerAIResponse = async () => {
-        if (isLeoSession) return;
+        if (useOfficialChat) return;
         if (isGeneratingRef.current) {
             if (activeGenerationRuns.has(session.id)) return;
             // 上一轮被外部取消/顶替后收尾提前返回过，标记已是陈旧状态：复位后继续本次请求
@@ -4112,7 +4135,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
         const trimmed = text.trim();
         if (!trimmed) return false;
 
-        if (isLeoSession) return handleLeoSendText(trimmed);
+        if (useOfficialChat) return handleLeoSendText(trimmed);
 
         // Cancel any pending follow-up for this session
         cancelFollowUp(session.id);
@@ -4262,8 +4285,8 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
     };
 
     const toggleOfflineMode = () => {
-        if (isLeoSession) {
-            showChatToast("Leo 当前仅支持 Gateway 文本对话");
+        if (useOfficialChat) {
+            showChatToast("Official ChatGPT 连接当前仅支持线上文本对话");
             return;
         }
         if (!offlineMode && isGenerating) {
@@ -4308,8 +4331,8 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
     };
 
     const handleOfflineSend = (inputText: string): boolean => {
-        if (isLeoSession) {
-            showChatToast("Leo 当前仅支持 Gateway 文本对话");
+        if (useOfficialChat) {
+            showChatToast("Official ChatGPT 连接当前仅支持线上文本对话");
             return false;
         }
         if (isOfflineGenerating) {
@@ -4394,8 +4417,8 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
     };
 
     const handleOfflineEditSave = () => {
-        if (isLeoSession) {
-            showChatToast("Leo 当前仅支持 Gateway 文本对话");
+        if (useOfficialChat) {
+            showChatToast("Official ChatGPT 连接当前仅支持线上文本对话");
             return;
         }
         if (!editingOfflineTarget) return;
@@ -4457,8 +4480,8 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
     };
 
     const handleOfflineRetryFrom = async (turnId: string) => {
-        if (isLeoSession) {
-            showChatToast("Leo 当前仅支持 Gateway 文本对话");
+        if (useOfficialChat) {
+            showChatToast("Official ChatGPT 连接当前仅支持线上文本对话");
             return;
         }
         if (isOfflineGenerating) {
@@ -5646,7 +5669,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                     </span>
                 </div>
             </header>
-            {isLeoSession && (leoAuthRequired || leoError) && (
+            {useOfficialChat && (leoAuthRequired || leoError) && (
                 <div className="chat-room-main-pane px-4 py-2 text-sm" role="status">
                     {leoAuthRequired ? (
                         <form className="flex items-center gap-2" onSubmit={(event) => { event.preventDefault(); void authenticateLeo(); }}>
@@ -6502,6 +6525,9 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                 <div className="chat-settings-layer absolute inset-0 z-50">
                     <ChatSettingsPanel
                         session={session}
+                        officialChatEnabled={officialChatEnabled}
+                        officialChatBusy={isGenerating || isOfflineGenerating}
+                        onOfficialChatEnabledChange={isLeoSession ? handleOfficialChatEnabledChange : undefined}
                         onClose={() => {
                             setShowSettings(false);
                             // Reload messages in case history was cleared
