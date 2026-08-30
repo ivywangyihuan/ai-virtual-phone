@@ -18,12 +18,13 @@ Set these variables on the Netlify site, without a `NEXT_PUBLIC_` prefix:
 - `LEO_GATEWAY_ORIGIN`: the Gateway origin. The backend must allow the exact
   Netlify staging origin via its existing origin check.
 - `LEO_GATEWAY_ACCESS_SECRET`: optional server-only secret used when the
-  browser asks `/v1/gateway/session` with an empty body.
+  browser asks `/v1/gateway/session`; the proxy injects it into the upstream
+  `/v1/gateway/session` request without exposing it to the browser.
 
-`app/v1/[...path]/route.ts` forwards only the existing Gateway request paths,
-browser `Origin`, and the HttpOnly session cookie. It forwards `Set-Cookie`
-back to the same-origin browser response. No CORS relaxation or backend
-authentication change is made.
+`app/v1/[...path]/route.ts` forwards the existing Gateway request paths under
+the backend's `/v1` prefix, browser `Origin`, and the HttpOnly session cookie.
+It forwards `Set-Cookie` back to the same-origin browser response. No CORS
+relaxation or backend authentication change is made.
 
 ## Native auxiliary AI / CLIProxyAPI
 

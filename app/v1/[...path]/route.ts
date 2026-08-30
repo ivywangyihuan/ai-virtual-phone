@@ -11,7 +11,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
     if (!gatewayOrigin) return new Response("Leo Gateway proxy is not configured", { status: 503 });
 
     const { path } = await context.params;
-    const upstreamUrl = `${gatewayOrigin}/${path.map(segment => encodeURIComponent(segment)).join("/")}${request.nextUrl.search}`;
+    const upstreamUrl = `${gatewayOrigin}/v1/${path.map(segment => encodeURIComponent(segment)).join("/")}${request.nextUrl.search}`;
     const headers = new Headers();
     for (const name of FORWARDED_REQUEST_HEADERS) {
         const value = request.headers.get(name);
@@ -21,7 +21,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
     let body: BodyInit | undefined;
     if (request.method !== "GET" && request.method !== "HEAD") {
         body = await request.text();
-        if (path.join("/") === "gateway/session" && !body.trim() && process.env.LEO_GATEWAY_ACCESS_SECRET) {
+        if (path.join("/") === "gateway/session" && process.env.LEO_GATEWAY_ACCESS_SECRET) {
             body = JSON.stringify({ access_secret: process.env.LEO_GATEWAY_ACCESS_SECRET });
             headers.set("content-type", "application/json");
         }

@@ -178,6 +178,8 @@ test("proxy keeps Gateway credentials server-side", async () => {
   const source = await readFile(new URL("../app/v1/[...path]/route.ts", import.meta.url), "utf8");
   assert.match(source, /process\.env\.LEO_GATEWAY_ACCESS_SECRET/);
   assert.doesNotMatch(source, /NEXT_PUBLIC_LEO_GATEWAY_ACCESS_SECRET/);
+  assert.match(source, /gatewayOrigin}\/v1\//);
+  assert.doesNotMatch(source, /!body\.trim\(\)/);
   assert.match(source, /set-cookie/);
 });
 
