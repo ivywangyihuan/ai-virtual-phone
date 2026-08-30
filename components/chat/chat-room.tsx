@@ -1410,6 +1410,12 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
     const recoverLeo = useCallback(async (signal?: AbortSignal) => {
         if (!isLeoSession) return;
         const pending = leoTransport.readPendingRequest();
+        // Fence submits immediately while a persisted request is being reconciled;
+        // waiting for the first history fetch would allow a duplicate POST.
+        if (pending) {
+            isGeneratingRef.current = true;
+            setIsGenerating(true);
+        }
         try {
             let history;
             try {
@@ -4053,6 +4059,10 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
     };
 
     const handleLeoSendText = (trimmed: string): boolean => {
+        if (isGeneratingRef.current) {
+            setLeoError("上一条 Leo 消息仍在 Gateway 中处理，请等待它完成。");
+            return false;
+        }
         const existing = leoTransport.readPendingRequest();
         if (existing && existing.content !== trimmed) {
             setLeoError("上一条 Leo 消息仍在 Gateway 中处理，请等待它完成。");
@@ -4082,6 +4092,9 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                 setIsGenerating(false);
             } catch (error) {
                 if (error instanceof LeoGatewayError && error.status === 401) setLeoAuthRequired(true);
+                setMessages(prev => prev.map(message => message.id === pending.clientMessageId
+                    ? { ...message, status: "failed" as const }
+                    : message));
                 setLeoError(error instanceof Error ? error.message : String(error));
                 isGeneratingRef.current = false;
                 setIsGenerating(false);

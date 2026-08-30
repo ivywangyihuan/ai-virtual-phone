@@ -2,9 +2,11 @@ import type { Character } from "./character-types";
 
 /** Stable product contact id. It is intentionally not a Character-storage id. */
 export const LEO_CONTACT_ID = "leo-gateway";
+/** Contact-record id used by the first Leo contact-list integration. */
+const LEGACY_LEO_CONTACT_ID = "contact_leo_gateway";
 
 export function isLeoContactId(contactId: string | null | undefined): boolean {
-    return contactId === LEO_CONTACT_ID;
+    return contactId === LEO_CONTACT_ID || contactId === LEGACY_LEO_CONTACT_ID;
 }
 
 /** Display metadata only. Identity and conversation content remain Gateway-owned. */

@@ -5,9 +5,11 @@ import {
   LeoGatewayError,
   LeoTransport,
   LEO_PENDING_STORAGE_KEY,
+  createOptimisticLeoMessage,
   mapCanonicalEvents,
   mergeCanonicalWithPending,
 } from "../lib/leo-transport.ts";
+import { isLeoContactId } from "../lib/leo-contact.ts";
 
 class MemoryStorage {
   values = new Map();
@@ -57,6 +59,12 @@ test("client_message_id is generated once and retained in reconnect storage", ()
   assert.equal(storage.getItem(LEO_PENDING_STORAGE_KEY), null);
 });
 
+test("canonical Leo routing accepts the legacy contact-record id", () => {
+  assert.equal(isLeoContactId("leo-gateway"), true);
+  assert.equal(isLeoContactId("contact_leo_gateway"), true);
+  assert.equal(isLeoContactId("ordinary-contact"), false);
+});
+
 test("session creation uses the verified Gateway contract and credentials", async () => {
   const calls = [];
   const storage = new MemoryStorage();
@@ -104,6 +112,24 @@ test("completed SSE returns only a canonical event reference", async () => {
   const result = await transport.sendMessage("hello", "c1");
   assert.deepEqual(result, { clientMessageId: "c1", eventId: "e2" });
   assert.deepEqual(JSON.parse(calls[0][1].body), { content: "hello", client_message_id: "c1" });
+});
+
+test("Leo submit sends exactly one POST with stable id and unchanged Ivy content", async () => {
+  const calls = [];
+  const transport = new LeoTransport({
+    fetchImpl: async (input, init) => {
+      calls.push([String(input), init]);
+      return sseResponse(['event: completed\ndata: {"client_message_id":"acceptance-id","event_id":"leo-event"}']);
+    },
+  });
+  await transport.sendMessage("宝宝", "acceptance-id");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][0], "/v1/conversation/messages");
+  assert.equal(calls[0][1].method, "POST");
+  assert.deepEqual(JSON.parse(calls[0][1].body), {
+    content: "宝宝",
+    client_message_id: "acceptance-id",
+  });
 });
 
 test("SSE disconnect continues through request-status reconciliation", async () => {
@@ -164,6 +190,59 @@ test("busy 409 reconciles the same client_message_id, while failed status is ret
     assert.equal(error.retryable, true);
     return true;
   });
+});
+
+test("optimistic Ivy bubble is not canonical persistence", () => {
+  const optimistic = createOptimisticLeoMessage("session", {
+    clientMessageId: "client-id",
+    content: "宝宝",
+    createdAt: "2026-08-30T00:00:00.000Z",
+  });
+  assert.equal(optimistic.status, "sending");
+  assert.equal(optimistic.eventId, "");
+  const canonical = mapCanonicalEvents([event("ivy-event", "ivy", "宝宝", 1)]);
+  assert.equal(mergeCanonicalWithPending(canonical, {
+    clientMessageId: "client-id",
+    content: "宝宝",
+    createdAt: "2026-08-30T00:00:00.000Z",
+  }).length, 1);
+});
+
+test("Gateway failure is surfaced as retryable and cannot become a fake success", async () => {
+  const calls = [];
+  const transport = new LeoTransport({
+    fetchImpl: async (input) => {
+      calls.push(String(input));
+      return jsonResponse({ detail: "upstream unavailable" }, 503);
+    },
+  });
+  await assert.rejects(() => transport.sendMessage("宝宝", "retry-id"), (error) => {
+    assert.ok(error instanceof LeoGatewayError);
+    assert.equal(error.retryable, true);
+    assert.equal(error.status, 503);
+    return true;
+  });
+  assert.deepEqual(calls, ["/v1/conversation/messages"]);
+});
+
+test("retry preserves the intended client_message_id and the Leo handler has an in-flight fence", async () => {
+  const calls = [];
+  const transport = new LeoTransport({
+    fetchImpl: async (input) => {
+      calls.push(String(input));
+      return jsonResponse({ detail: "upstream unavailable" }, 503);
+    },
+  });
+  await assert.rejects(() => transport.sendMessage("宝宝", "same-id"));
+  await assert.rejects(() => transport.sendMessage("宝宝", "same-id"));
+  assert.equal(calls.length, 2, "two calls are explicit retry attempts, not a duplicate from one submit");
+  const source = await readFile(new URL("../components/chat/chat-room.tsx", import.meta.url), "utf8");
+  const start = source.indexOf("const handleLeoSendText");
+  const end = source.indexOf("const handleSendText", start);
+  const handler = source.slice(start, end);
+  assert.match(handler, /if \(isGeneratingRef\.current\)/);
+  assert.equal((handler.match(/leoTransport\.sendMessage\(/g) || []).length, 1);
+  assert.match(handler, /status: "failed"/);
 });
 
 test("Leo room has an explicit native-AI bypass and no fake assistant path", async () => {
