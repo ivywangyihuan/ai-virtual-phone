@@ -4,6 +4,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 const UPSTREAM_TIMEOUT_MS = 110_000;
+const CLIENT_BASE_URL_HEADER = "x-cliproxy-base-url";
+const CLIENT_API_KEY_HEADER = "x-cliproxy-api-key";
 
 const ALLOWED_PATHS = new Map<string, "GET" | "POST">([
     ["models", "GET"],
@@ -11,16 +13,32 @@ const ALLOWED_PATHS = new Map<string, "GET" | "POST">([
     ["responses", "POST"],
 ]);
 
-function configuredBaseUrl(): string | null {
-    const raw = process.env.CLIPROXY_BASE_URL?.trim().replace(/\/+$/, "");
+function configuredBaseUrl(rawValue: string | undefined): string | null {
+    const raw = rawValue?.trim().replace(/\/+$/, "");
     if (!raw) return null;
     try {
         const url = new URL(raw);
         if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) return null;
+        const hostname = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+        const privateIpv4 = /^(10\.|127\.|169\.254\.|192\.168\.|172\.(?:1[6-9]|2\d|3[0-1])\.)/.test(hostname);
+        const privateIpv6 = hostname === "::1" || hostname === "0:0:0:0:0:0:0:1";
+        if (hostname === "localhost" || hostname.endsWith(".localhost") || hostname.endsWith(".local") || privateIpv4 || privateIpv6) return null;
         return url.toString().replace(/\/+$/, "");
     } catch {
         return null;
     }
+}
+
+function requestConfig(request: NextRequest): { baseUrl: string | null; apiKey: string | null } {
+    // The UI may provide a per-browser provider override. Empty headers fall
+    // back to the server defaults so existing deployments keep working.
+    const baseUrl = configuredBaseUrl(
+        request.headers.get(CLIENT_BASE_URL_HEADER) || process.env.CLIPROXY_BASE_URL,
+    );
+    const apiKey = (
+        request.headers.get(CLIENT_API_KEY_HEADER)?.trim() || process.env.CLIPROXY_API_KEY?.trim()
+    ) || null;
+    return { baseUrl, apiKey };
 }
 
 function upstreamUrl(baseUrl: string, path: string): string {
@@ -35,12 +53,11 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
         return Response.json({ error: "CLIProxy endpoint is not allowed" }, { status: 404 });
     }
 
-    const baseUrl = configuredBaseUrl();
+    const { baseUrl, apiKey } = requestConfig(request);
     if (!baseUrl) return Response.json({ error: "CLIProxyAPI is not configured" }, { status: 503 });
 
     const headers = new Headers({ Accept: request.headers.get("accept") || "application/json" });
     if (request.method === "POST") headers.set("content-type", "application/json");
-    const apiKey = process.env.CLIPROXY_API_KEY?.trim();
     if (!apiKey) return Response.json({ error: "CLIProxyAPI is not configured" }, { status: 503 });
     headers.set("authorization", `Bearer ${apiKey}`);
 

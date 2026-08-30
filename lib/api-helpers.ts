@@ -57,8 +57,10 @@ export function buildRequestHeaders(config: ApiConfig, baseUrl: string): Record<
     };
 
     if (isCliProxyApiConfig(config)) {
-        // The server-side route injects CLIPROXY_API_KEY. Never put a
-        // credential in the browser request for this provider.
+        // The same-origin route accepts per-browser provider settings. Empty
+        // values intentionally fall back to the server-side defaults.
+        if (config.baseUrl?.trim()) headers["x-cliproxy-base-url"] = config.baseUrl.trim();
+        if (config.apiKey?.trim()) headers["x-cliproxy-api-key"] = config.apiKey.trim();
     } else if (config.provider === "Anthropic" && !config.baseUrl) {
         // Native Anthropic API uses x-api-key
         headers["x-api-key"] = config.apiKey;
@@ -172,7 +174,7 @@ export async function simpleLLMCall(
         const res = isCliProxyApiConfig(config)
             ? await fetch("/api/cliproxy/v1/chat/completions", {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers,
                 body,
                 signal: options?.signal,
             })

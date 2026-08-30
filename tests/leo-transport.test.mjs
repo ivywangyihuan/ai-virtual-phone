@@ -280,7 +280,7 @@ test("proxy keeps Gateway credentials server-side", async () => {
   assert.match(source, /set-cookie/);
 });
 
-test("CLIProxy native provider is same-origin, allowlisted, and server-secret only", async () => {
+test("CLIProxy native provider is same-origin, allowlisted, and supports explicit browser configuration", async () => {
   const route = await readFile(new URL("../app/api/cliproxy/v1/[...path]/route.ts", import.meta.url), "utf8");
   const helpers = await readFile(new URL("../lib/api-helpers.ts", import.meta.url), "utf8");
   const http = await readFile(new URL("../lib/llm-http.ts", import.meta.url), "utf8");
@@ -288,6 +288,9 @@ test("CLIProxy native provider is same-origin, allowlisted, and server-secret on
   assert.match(route, /CLIPROXY_BASE_URL/);
   assert.match(route, /CLIPROXY_API_KEY/);
   assert.match(route, /url\.protocol !== "https:"/);
+  assert.match(route, /x-cliproxy-base-url/);
+  assert.match(route, /x-cliproxy-api-key/);
+  assert.match(route, /localhost/);
   assert.match(route, /!apiKey/);
   assert.match(route, /AbortController/);
   assert.match(route, /CLIProxyAPI upstream request failed/);
@@ -301,7 +304,8 @@ test("CLIProxy native provider is same-origin, allowlisted, and server-secret on
   assert.match(helpers, /provider === "CLIProxyAPI"/);
   assert.match(http, /\/api\/cliproxy\/v1\//);
   assert.doesNotMatch(http, /CLIPROXY_API_KEY/);
-  assert.match(settings, /请先从服务端拉取模型列表/);
+  assert.match(http, /payload\.headers/);
+  assert.match(settings, /请先拉取模型列表/);
   assert.match(settings, /provider === "CLIProxyAPI".*defaultModel: ""/s);
 });
 
