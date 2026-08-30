@@ -9,7 +9,7 @@ import { generateEmbedding, isEmbeddingModelName } from "@/lib/memory-embedding"
 import { ConfirmDialog } from "@/components/ui/modal";
 import { Toggle, Input } from "@/components/ui/form";
 import { Alert } from "@/components/ui/feedback";
-import { determineBaseUrl, simpleLLMCall } from "@/lib/api-helpers";
+import { buildRequestHeaders, determineBaseUrl, isCliProxyApiConfig, simpleLLMCall } from "@/lib/api-helpers";
 
 const DEFAULT_CONFIGS: ApiConfig[] = [
     {
@@ -117,7 +117,10 @@ export function ApiSettings() {
         try {
             const baseUrl = determineBaseUrl(config);
             if (!baseUrl) throw new Error("缺少 Base URL");
-            if (!config.apiKey) throw new Error("缺少 API Key");
+            if (!config.apiKey && !isCliProxyApiConfig(config)) throw new Error("缺少 API Key");
+            if (isCliProxyApiConfig(config) && Boolean(config.baseUrl?.trim()) !== Boolean(config.apiKey?.trim())) {
+                throw new Error("CLIProxy 配置请同时填写 API 地址和 API Key，或都留空使用服务端默认配置");
+            }
 
             // Gemini 原生协议（/v1beta）：URL 用 ?key= 鉴权，响应是 { models: [{ name }] }
             // OpenAI 兼容（/v1）：Authorization: Bearer + 响应是 { data: [{ id }] }
@@ -128,11 +131,15 @@ export function ApiSettings() {
                 .replace(/\/$/, "")
                 .replace(/\/(chat\/completions|completions|embeddings|messages)$/i, "");
             const modelsUrl = /\/models$/i.test(modelsBase) ? modelsBase : `${modelsBase}/models`;
-            const url = isGoogleNative
+            const url = isCliProxyApiConfig(config)
+                ? "/api/cliproxy/v1/models"
+                : isGoogleNative
                 ? `${modelsUrl}?key=${encodeURIComponent(config.apiKey)}`
                 : modelsUrl;
-            const headers: Record<string, string> = { "Content-Type": "application/json" };
-            if (!isGoogleNative) headers["Authorization"] = `Bearer ${config.apiKey}`;
+            const headers: Record<string, string> = isCliProxyApiConfig(config)
+                ? buildRequestHeaders(config, baseUrl)
+                : { "Content-Type": "application/json" };
+            if (!isGoogleNative && !isCliProxyApiConfig(config)) headers["Authorization"] = `Bearer ${config.apiKey}`;
 
             const response = await fetch(url, { method: "GET", headers });
 
@@ -309,7 +316,12 @@ export function ApiSettings() {
                                             <label className="menu-desc ml-1">服务商 (Provider)</label>
                                             <select
                                                 value={config.provider}
-                                                onChange={(e) => updateConfig(config.id, { provider: e.target.value })}
+                                                onChange={(e) => {
+                                                    const provider = e.target.value;
+                                                    updateConfig(config.id, provider === "CLIProxyAPI"
+                                                        ? { provider, baseUrl: "", apiKey: "", defaultModel: "" }
+                                                        : { provider });
+                                                }}
                                                 className="ui-select"
                                             >
                                                 <option value="OpenAI">OpenAI</option>
@@ -322,6 +334,7 @@ export function ApiSettings() {
                                                 <option value="Zhipu">Zhipu (GLM)</option>
                                                 <option value="SiliconFlow">SiliconFlow</option>
                                                 <option value="TogetherAI">Together AI</option>
+                                                <option value="CLIProxyAPI">CLIProxyAPI / OpenAI 兼容代理</option>
                                                 <option value="Custom">自定义 (Custom)</option>
                                             </select>
                                         </div>
@@ -329,7 +342,7 @@ export function ApiSettings() {
                                         {/* Custom 必填 Base URL；其他 provider 可选填中转站地址 */}
                                         <div className="flex flex-col gap-1">
                                             <label className="menu-desc ml-1">
-                                                Base URL {config.provider === "Custom" ? "（必填）" : "（可选，留空用官方端点）"}
+                                                Base URL {config.provider === "Custom" ? "（必填）" : config.provider === "CLIProxyAPI" ? "（前端填写，可切换其他 HTTPS OpenAI 兼容 API）" : "（可选，留空用官方端点）"}
                                                 {config.provider === "Google" && (
                                                     <span style={{ color: "#888", marginLeft: 6, fontSize: "0.85em" }}>
                                                         中转站填 https://xxx/v1beta 走原生协议
@@ -345,7 +358,9 @@ export function ApiSettings() {
                                                         ? "https://api.example.com/v1"
                                                         : config.provider === "Google"
                                                             ? "https://your-proxy.example.com/v1beta"
-                                                            : "默认用官方端点，留空即可"
+                                                            : config.provider === "CLIProxyAPI"
+                                                                ? "https://api.example.com/v1"
+                                                                : "默认用官方端点，留空即可"
                                                 }
                                             />
                                         </div>
@@ -356,8 +371,9 @@ export function ApiSettings() {
                                                 type="password"
                                                 value={config.apiKey}
                                                 onChange={(e) => updateConfig(config.id, { apiKey: e.target.value })}
-                                                placeholder="sk-..."
+                                                placeholder={config.provider === "CLIProxyAPI" ? "sk-...（仅保存在本机浏览器）" : "sk-..."}
                                             />
+                                            {config.provider === "CLIProxyAPI" && <span className="menu-desc">请求先经过同源代理再转发；地址和 Key 会保存在本机浏览器配置中。地址与 Key 都留空时使用服务端默认配置。</span>}
                                         </div>
 
                                         <div className="flex flex-col gap-1">
@@ -379,7 +395,7 @@ export function ApiSettings() {
                                                         type="text"
                                                         value={config.defaultModel}
                                                         onChange={(e) => updateConfig(config.id, { defaultModel: e.target.value })}
-                                                        placeholder="gpt-4o, claude-3-opus..."
+                                                        placeholder={config.provider === "CLIProxyAPI" ? "请先拉取模型列表，或手动填写模型 ID" : "gpt-4o, claude-3-opus..."}
                                                         className="ui-input flex-1"
                                                     />
                                                 )}

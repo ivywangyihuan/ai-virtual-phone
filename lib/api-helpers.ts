@@ -7,12 +7,18 @@ import { pushApiLog } from "./api-log-store";
 
 const SIMPLE_ANTHROPIC_AUTO_MAX_TOKENS = 8192;
 
+/** Native auxiliary generation through the server-side CLIProxyAPI route. */
+export function isCliProxyApiConfig(config: { provider: string }): boolean {
+    return config.provider === "CLIProxyAPI";
+}
+
 /**
  * Resolve the base URL for an API config.
  * Priority: user-configured baseUrl > provider default.
  * Supports all 11 UI providers + Custom (relies on baseUrl field).
  */
 export function determineBaseUrl(config: { provider: string; baseUrl?: string }): string {
+    if (isCliProxyApiConfig(config)) return "/api/cliproxy/v1";
     if (config.baseUrl) return config.baseUrl;
     switch (config.provider) {
         case "OpenAI":      return "https://api.openai.com/v1";
@@ -50,7 +56,12 @@ export function buildRequestHeaders(config: ApiConfig, baseUrl: string): Record<
         "Content-Type": "application/json",
     };
 
-    if (config.provider === "Anthropic" && !config.baseUrl) {
+    if (isCliProxyApiConfig(config)) {
+        // The same-origin route accepts per-browser provider settings. Empty
+        // values intentionally fall back to the server-side defaults.
+        if (config.baseUrl?.trim()) headers["x-cliproxy-base-url"] = config.baseUrl.trim();
+        if (config.apiKey?.trim()) headers["x-cliproxy-api-key"] = config.apiKey.trim();
+    } else if (config.provider === "Anthropic" && !config.baseUrl) {
         // Native Anthropic API uses x-api-key
         headers["x-api-key"] = config.apiKey;
         headers["anthropic-version"] = "2023-06-01";
@@ -101,7 +112,7 @@ export async function simpleLLMCall(
     options?: { temperature?: number; max_tokens?: number; signal?: AbortSignal; label?: string },
 ): Promise<{ content: string | null; error?: string; finishReason?: string; wasTruncated?: boolean }> {
     const baseUrl = determineBaseUrl(config);
-    if (!baseUrl || !config.apiKey) {
+    if (!baseUrl || (!config.apiKey && !isCliProxyApiConfig(config))) {
         return { content: null, error: "API 地址或密钥无效" };
     }
 
@@ -160,7 +171,14 @@ export async function simpleLLMCall(
         const bodyTokenEstimate = Math.ceil(bodySize / 3);
         console.log("[simpleLLMCall] Request:", { url: fetchUrl.slice(0, 80), bodySize, bodyTokenEstimate, model: config.defaultModel });
 
-        const res = await fetch(fetchUrl, { method: "POST", headers, body, signal: options?.signal });
+        const res = isCliProxyApiConfig(config)
+            ? await fetch("/api/cliproxy/v1/chat/completions", {
+                method: "POST",
+                headers,
+                body,
+                signal: options?.signal,
+            })
+            : await fetch(fetchUrl, { method: "POST", headers, body, signal: options?.signal });
 
         if (!res.ok) {
             const errText = await res.text().catch(() => "");

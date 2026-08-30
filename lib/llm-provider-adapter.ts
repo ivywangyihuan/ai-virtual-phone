@@ -243,7 +243,9 @@ export function buildProviderRequest(
 ): LlmRequestPayload {
     const baseUrl = determineBaseUrl(config);
     if (!baseUrl) throw new Error(`API 地址无效：provider=${config.provider}`);
-    if (!config.apiKey) throw new Error(`API Key 为空：provider=${config.provider}`);
+    if (!config.apiKey && config.provider !== "CLIProxyAPI") {
+        throw new Error(`API Key 为空：provider=${config.provider}`);
+    }
 
     const nativeToolProtocol = options.tools && options.tools.length > 0 ? nativeToolProtocolForConfig(config) : null;
     const providerKind = providerKindForConfig(config, { nativeToolProtocol });

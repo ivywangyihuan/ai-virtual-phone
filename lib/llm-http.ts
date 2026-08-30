@@ -15,6 +15,16 @@ export function fetchLlmPayload(
     options: FetchLlmPayloadOptions = {},
 ): Promise<Response> {
     const bodyText = JSON.stringify(payload.body);
+    if (payload.url.startsWith("/api/cliproxy/v1/")) {
+        // The route forwards optional per-browser provider settings. When the
+        // headers are absent, it falls back to the server defaults.
+        return fetch(payload.url, {
+            method: "POST",
+            headers: { ...payload.headers, "Content-Type": "application/json", ...(payload.body.stream ? { Accept: "text/event-stream" } : {}) },
+            body: bodyText,
+            signal: options.signal,
+        });
+    }
     if (payload.serverProxy) {
         return fetch("/api/llm-proxy", {
             method: "POST",

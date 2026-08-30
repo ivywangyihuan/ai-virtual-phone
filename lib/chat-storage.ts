@@ -84,6 +84,10 @@ export type NativeToolResultRecord = { toolCallId: string; name: string; content
 export type ChatMessage = {
     id: string;
     sessionId: string;
+    /** Gateway correlation only; native contacts do not use this field. */
+    clientMessageId?: string;
+    /** Canonical Leo event id when a message is rendered from Leo Gateway. */
+    leoEventId?: string;
     role: ChatMessageRole;
     content: string;
     status: ChatMessageStatus;
